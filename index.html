@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Покорми medk1d!</title>
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; touch-action: none; }
+  body {
+    margin: 0; height: 100vh; overflow: hidden;
+    background: linear-gradient(135deg, #ffecd2 0%, #fcb69f 100%);
+    font-family: sans-serif; color: #4a2c18;
+    display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+  }
+  .header {
+    width: 100%; max-width: 450px; padding: 14px 20px;
+    background: rgba(255,255,255,0.8); border-radius: 0 0 20px 20px;
+    display: flex; justify-content: space-between; font-size: 18px; font-weight: bold;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+  }
+  .header span { color: #d9534f; font-size: 22px; }
+  .game-area { flex: 1; width: 100%; max-width: 400px; display: flex; align-items: center; justify-content: center; padding: 12px; }
+  .photo-box {
+    position: relative; width: 100%; max-width: 330px; aspect-ratio: 3/4;
+    border-radius: 24px; overflow: hidden; border: 5px solid #fff;
+    box-shadow: 0 10px 25px rgba(74,44,24,0.25); background: #ffe5d9;
+    display: flex; align-items: center; justify-content: center;
+    transition: transform 0.15s;
+  }
+  .photo-box.nom { transform: scale(1.07); }
+  .photo-box img { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+  .mouth { position: absolute; top: 53%; left: 50%; transform: translate(-50%, -50%); width: 95px; height: 75px; border-radius: 50%; }
+  .fallback { display: none; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 15px; }
+  .fallback label { background: #e07a5f; color: #fff; padding: 10px 16px; border-radius: 12px; font-weight: bold; cursor: pointer; }
+  .tray {
+    width: 100%; max-width: 450px; height: 125px;
+    background: rgba(255,255,255,0.85); border-radius: 26px 26px 0 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    box-shadow: 0 -4px 15px rgba(0,0,0,0.1);
+  }
+  .hint { font-size: 14px; color: #7f5539; margin-bottom: 6px; }
+  .bun { font-size: 64px; line-height: 1; cursor: grab; z-index: 100; filter: drop-shadow(0 5px 6px rgba(0,0,0,0.2)); }
+  .pop {
+    position: fixed; font-weight: 900; font-size: 24px; color: #ff595e;
+    text-shadow: 0 2px 4px #fff; pointer-events: none; z-index: 200;
+    animation: up 0.7s ease-out forwards;
+  }
+  @keyframes up { 0% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, -55px); } }
+</style>
+</head>
+<body>
+  <div class="header">
+    <div>Булочек: <span id="score">0</span></div>
+    <div>Рекорд: <span id="best">0</span></div>
+  </div>
+  <div class="game-area">
+    <div class="photo-box" id="box">
+      <img id="img" src="medk1d.jpg" alt="medk1d" onerror="noImg()">
+      <div class="mouth" id="mouth"></div>
+      <div class="fallback" id="fb">
+        <div>Фото <b>medk1d.jpg</b> не найдено</div>
+        <label>Выбрать фото<input type="file" accept="image/*" hidden onchange="pickImg(event)"></label>
+      </div>
+    </div>
+  </div>
+  <div class="tray">
+    <div class="hint">Тяни выпечку ко рту!</div>
+    <div id="slot"></div>
+  </div>
+
+<script>
+const items = ['🥐','🥯','🍩','🥨','🧁','🥖'];
+const words = ['Хрум!','Ням!','Вкусно!','+1!','Ещё!'];
+let score = 0, best = localStorage.getItem('m_best') || 0, ctx;
+document.getElementById('best').textContent = best;
+
+function crunch() {
+  if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+  if (ctx.state === 'suspended') ctx.resume();
+  [0, 0.06, 0.13].forEach((t, i) => {
+    const len = ctx.sampleRate * 0.05;
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let j = 0; j < len; j++) d[j] = (Math.random() * 2 - 1) * (1 - j / len);
+    const src = ctx.createBufferSource(); src.buffer = buf;
+    const flt = ctx.createBiquadFilter(); flt.type = 'bandpass'; flt.frequency.value = 1100 + i * 300;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.6, ctx.currentTime + t);
+    g.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + t + 0.05);
+    src.connect(flt); flt.connect(g); g.connect(ctx.destination);
+    src.start(ctx.currentTime + t);
+  });
+}
+
+function spawn() {
+  const slot = document.getElementById('slot');
+  slot.innerHTML = '';
+  const el = document.createElement('div');
+  el.className = 'bun';
+  el.textContent = items[Math.floor(Math.random() * items.length)];
+  slot.appendChild(el);
+  let drag = false;
+
+  const move = (e) => {
+    if (!drag) return;
+    e.preventDefault();
+    const p = e.touches ? e.touches[0] : e;
+    el.style.position = 'fixed';
+    el.style.left = (p.clientX - 32) + 'px';
+    el.style.top = (p.clientY - 32) + 'px';
+    const m = document.getElementById('mouth').getBoundingClientRect();
+    if (p.clientX > m.left && p.clientX < m.right && p.clientY > m.top && p.clientY < m.bottom) {
+      drag = false; cleanup(); eat(p.clientX, p.clientY);
+    }
+  };
+  const up = () => { if (drag) { drag = false; el.style.position = 'static'; } };
+  const down = (e) => { drag = true; move(e); };
+  const cleanup = () => {
+    window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up);
+    window.removeEventListener('touchmove', move); window.removeEventListener('touchend', up);
+  };
+
+  el.addEventListener('mousedown', down);
+  el.addEventListener('touchstart', down, { passive: false });
+  window.addEventListener('mousemove', move);
+  window.addEventListener('mouseup', up);
+  window.addEventListener('touchmove', move, { passive: false });
+  window.addEventListener('touchend', up);
+}
+
+function eat(x, y) {
+  crunch();
+  score++; document.getElementById('score').textContent = score;
+  if (score > best) { best = score; localStorage.setItem('m_best', best); document.getElementById('best').textContent = best; }
+  const box = document.getElementById('box');
+  box.classList.add('nom'); setTimeout(() => box.classList.remove('nom'), 160);
+  const pop = document.createElement('div');
+  pop.className = 'pop'; pop.textContent = words[Math.floor(Math.random() * words.length)];
+  pop.style.left = x + 'px'; pop.style.top = (y - 20) + 'px';
+  document.body.appendChild(pop); setTimeout(() => pop.remove(), 700);
+  spawn();
+}
+
+function noImg() { document.getElementById('img').style.display = 'none'; document.getElementById('fb').style.display = 'flex'; }
+function pickImg(e) {
+  if (!e.target.files[0]) return;
+  const img = document.getElementById('img');
+  img.src = URL.createObjectURL(e.target.files[0]);
+  img.style.display = 'block'; document.getElementById('fb').style.display = 'none';
+}
+spawn();
+</script>
+</body>
+</html>
